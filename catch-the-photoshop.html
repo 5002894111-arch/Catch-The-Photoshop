@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Catch the Photoshop</title>
+<style>
+  :root {
+    --bg: #eceff5;
+    --card: #ffffff;
+    --ink: #1c2233;
+    --muted: #606a80;
+    --accent: #2a6df4;
+    --accent-dark: #1b52c4;
+    --line: #d5dbe8;
+    --good: #1a8a52;
+    --bad: #c93a3a;
+    --chk1: #f4f6fb;
+    --chk2: #e3e8f2;
+    --item: #ffffff;
+    --itemLine: #2a6df4;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12151d;
+      --card: #1c212c;
+      --ink: #eef1f8;
+      --muted: #a3acc0;
+      --accent: #6ea0ff;
+      --accent-dark: #9bbcff;
+      --line: #333b4d;
+      --good: #5fd593;
+      --bad: #ff8f8f;
+      --chk1: #262c3a;
+      --chk2: #1f2431;
+      --item: #2d3547;
+      --itemLine: #6ea0ff;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    padding: 18px 12px;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Trebuchet MS", "Segoe UI", Tahoma, sans-serif;
+  }
+  main {
+    width: 100%;
+    max-width: 460px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 20px;
+    align-self: flex-start;
+  }
+  h1 { margin: 0 0 6px; font-size: 1.8rem; }
+  p { line-height: 1.55; }
+  .muted { color: var(--muted); }
+  button { font-family: inherit; font-size: 1rem; cursor: pointer; }
+  button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .primary {
+    padding: 13px 22px; font-weight: bold; border-radius: 10px;
+    border: 1px solid var(--accent); background: var(--accent); color: #fff;
+  }
+  .primary:hover { background: var(--accent-dark); }
+  .rules { margin: 14px 0; padding: 14px 16px 14px 34px; border: 1px solid var(--line); border-radius: 12px; line-height: 1.7; }
+
+  .hud { display: flex; gap: 6px; margin-bottom: 10px; }
+  .chip { flex: 1; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; font-size: 0.78rem; color: var(--muted); }
+  .chip strong { display: block; font-size: 1.05rem; color: var(--ink); white-space: nowrap; }
+  #lives { color: var(--bad); letter-spacing: 1px; }
+
+  #game {
+    display: block; width: 100%; height: auto; border-radius: 12px;
+    border: 2px solid var(--line); touch-action: none; cursor: ew-resize;
+  }
+  #note { min-height: 3.2em; margin: 10px 0 0; font-weight: bold; line-height: 1.4; }
+  #note.good { color: var(--good); }
+  #note.bad { color: var(--bad); }
+  .hint { margin: 4px 0 0; font-size: 0.85rem; color: var(--muted); }
+
+  .result-score { font-size: 2.8rem; font-weight: bold; margin: 6px 0 0; }
+  .result-rank { font-size: 1.3rem; font-weight: bold; color: var(--accent); margin: 0 0 6px; }
+  .stats { margin: 12px 0; border-top: 1px solid var(--line); }
+  .stats div { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .tools { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 16px; }
+  .tools span { padding: 4px 10px; border: 1px solid var(--accent); border-radius: 999px; font-size: 0.85rem; }
+</style>
+</head>
+<body>
+<main>
+
+  <section id="screenStart">
+    <h1>Catch the Photoshop</h1>
+    <p class="muted">Items are falling from the sky! Use your artboard to catch everything that belongs to Photoshop. Let everything else fall.</p>
+    <ol class="rules">
+      <li>Move the artboard with your mouse, finger, or the left and right arrow keys.</li>
+      <li>Catch a Photoshop item: +10 points and you learn what it does.</li>
+      <li>Catch something unrelated: -1 life and -5 points.</li>
+      <li>You have 3 lives. The game only ends when all your lives are gone.</li>
+      <li>The game starts slowly, but the longer you survive, the faster the items fall. A new level starts every 10 seconds.</li>
+    </ol>
+    <button id="startBtn" class="primary" type="button">Start game</button>
+  </section>
+
+  <section id="screenGame" hidden>
+    <div class="hud">
+      <div class="chip">Score<strong id="hudScore">0</strong></div>
+      <div class="chip">Level<strong id="hudLevel">1</strong></div>
+      <div class="chip">Lives<strong id="lives"></strong></div>
+    </div>
+    <canvas id="game" aria-label="Game area. Move the artboard left and right to catch Photoshop items."></canvas>
+    <p id="note" aria-live="polite"></p>
+    <p class="hint">Catch Photoshop items only. Let the other items fall.</p>
+  </section>
+
+  <section id="screenEnd" hidden>
+    <h1 id="endTitle">Game over</h1>
+    <p class="muted" id="endReason"></p>
+    <p class="result-score" id="finalScore">0</p>
+    <p class="result-rank" id="finalRank"></p>
+    <p id="finalMsg"></p>
+    <div class="stats">
+      <div><span>Photoshop items caught</span><strong id="statCaught"></strong></div>
+      <div><span>Wrong catches</span><strong id="statWrong"></strong></div>
+      <div><span>Items you missed</span><strong id="statMissed"></strong></div>
+      <div><span>Level reached</span><strong id="statLevel"></strong></div>
+      <div><span>Time survived</span><strong id="statTime"></strong></div>
+    </div>
+    <p><strong>Tools you caught:</strong></p>
+    <div class="tools" id="toolList"></div>
+    <button id="againBtn" class="primary" type="button">Play again</button>
+  </section>
+
+</main>
+
+<script>
+  // ===== 1. DATA: related and unrelated items =====
+  const RELATED = [
+    { name: "Brush Tool", info: "paints colors on the canvas." },
+    { name: "Eraser Tool", info: "removes pixels from a layer." },
+    { name: "Crop Tool", info: "cuts away the edges of an image." },
+    { name: "Layers Panel", info: "lets you stack and organize parts of a design." },
+    { name: "Layer Mask", info: "hides parts of a layer without deleting them." },
+    { name: "Lasso Tool", info: "selects an area by drawing freehand." },
+    { name: "Magic Wand", info: "selects areas that have a similar color." },
+    { name: "Clone Stamp", info: "copies pixels from one area to another." },
+    { name: "Eyedropper", info: "picks a color from the image." },
+    { name: "Gradient Tool", info: "creates a smooth blend between colors." },
+    { name: "Pen Tool", info: "draws precise paths and shapes." },
+    { name: "Healing Brush", info: "removes spots and blemishes." },
+    { name: "Move Tool", info: "moves layers and selections." },
+    { name: "Type Tool", info: "adds text to a design." },
+    { name: "Zoom Tool", info: "zooms in so you can see small details." },
+    { name: "Blending Modes", info: "control how layers mix together." },
+    { name: "Smart Object", info: "keeps a layer editable without losing quality." },
+    { name: ".PSD File", info: "is the Photoshop format that keeps all your layers." },
+    { name: "Adjustment Layer", info: "changes colors without damaging the original." },
+    { name: "Filter Gallery", info: "adds artistic effects to an image." }
+  ];
+
+  const UNRELATED = [
+    "Excel Formula", "Word Table", "Pizza Slice", "Soccer Ball", "Calculator",
+    "Hammer", "Guitar", "Thermometer", "Notepad", "Tennis Racket",
+    "Microphone", "Pivot Table", "Command Prompt", "Umbrella", "Bicycle"
+  ].map(function (name) { return { name: name }; });
+
+  // ===== 2. SETTINGS AND GAME STATE =====
+  const W = 420, H = 560;
+  const ITEM_H = 28;
+  const ITEM_FONT = "bold 12px 'Trebuchet MS', 'Segoe UI', sans-serif";
+  const START_LIVES = 3;
+
+  const $ = function (id) { return document.getElementById(id); };
+  const canvas = $("game");
+  const ctx = canvas.getContext("2d");
+  canvas.width = W;
+  canvas.height = H;
+
+  let running = false;
+  let rafId = null;
+  let lastTime = 0;
+  let score, lives, elapsed, level, spawnTimer;
+  let items, caught, caughtCount, wrongCount, missedCount;
+  let catcher, flash, colors;
+  const keys = { left: false, right: false };
+
+  // ===== 3. HELPER FUNCTIONS =====
+  function showScreen(name) {
+    $("screenStart").hidden = name !== "start";
+    $("screenGame").hidden = name !== "game";
+    $("screenEnd").hidden = name !== "end";
+  }
+
+  function readColors() {
+    const s = getComputedStyle(document.documentElement);
+    colors = {
+      chk1: s.getPropertyValue("--chk1").trim(),
+      chk2: s.getPropertyValue("--chk2").trim(),
+      item: s.getPropertyValue("--item").trim(),
+      itemLine: s.getPropertyValue("--itemLine").trim(),
+      ink: s.getPropertyValue("--ink").trim(),
+      accent: s.getPropertyValue("--accent").trim(),
+      good: s.getPropertyValue("--good").trim(),
+      bad: s.getPropertyValue("--bad").trim()
+    };
+  }
+
+  function roundedRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function showNote(text, kind) {
+    const note = $("note");
+    note.textContent = text;
+    note.className = kind;
+  }
+
+  function updateHud() {
+    $("hudScore").textContent = score;
+    $("hudLevel").textContent = level;
+    $("lives").textContent = "\u2665".repeat(Math.max(lives, 0)) + "\u2661".repeat(START_LIVES - Math.max(lives, 0));
+  }
+
+  // ===== 4. START AND RESET =====
+  function startGame() {
+    score = 0;
+    lives = START_LIVES;
+    elapsed = 0;
+    level = 1;
+    spawnTimer = 0;
+    items = [];
+    caught = new Set();
+    caughtCount = 0;
+    wrongCount = 0;
+    missedCount = 0;
+    catcher = { x: W / 2, w: 80, h: 20 };
+    flash = { color: "", t: 0 };
+    readColors();
+    showNote("Catch the Photoshop items. Let the rest fall!", "good");
+    updateHud();
+    showScreen("game");
+
+    running = true;
+    lastTime = performance.now();
+    cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(loop);
+  }
+
+  // ===== 5. MAIN GAME LOOP (runs about 60 times per second) =====
+  function loop(now) {
+    if (!running) return;
+    const dt = Math.min((now - lastTime) / 1000, 0.05);
+    lastTime = now;
+    update(dt);
+    draw();
+    updateHud();
+    if (running) rafId = requestAnimationFrame(loop);
+  }
+
+  // Create a new falling item
+  function spawnItem() {
+    const related = Math.random() < 0.6;
+    const list = related ? RELATED : UNRELATED;
+    const entry = list[Math.floor(Math.random() * list.length)];
+    ctx.font = ITEM_FONT;
+    const w = Math.ceil(ctx.measureText(entry.name).width) + 20;
+    items.push({
+      x: 8 + Math.random() * (W - w - 16),
+      y: -ITEM_H,
+      w: w,
+      h: ITEM_H,
+      speed: 110 + Math.random() * 45,
+      entry: entry,
+      related: related
+    });
+  }
+
+  // Speed multiplier: slow at the start (0.45x) and faster every second (max 3x)
+  function speedFactor() {
+    return Math.min(3, 0.45 + elapsed * 0.03);
+  }
+
+  function hitsCatcher(it) {
+    const top = H - 50;
+    const left = catcher.x - catcher.w / 2;
+    return it.y + it.h >= top &&
+           it.y <= top + catcher.h &&
+           it.x + it.w >= left &&
+           it.x <= left + catcher.w;
+  }
+
+  function update(dt) {
+    elapsed += dt; // seconds survived (there is no time limit)
+
+    // keyboard movement
+    if (keys.left) catcher.x -= 360 * dt;
+    if (keys.right) catcher.x += 360 * dt;
+    clampCatcher();
+
+    // the level goes up every 10 seconds
+    const newLevel = 1 + Math.floor(elapsed / 10);
+    if (newLevel > level) {
+      level = newLevel;
+      showNote("Level up! Level " + level + ": items fall faster now.", "good");
+    }
+
+    // items also appear more often as time goes by
+    spawnTimer += dt;
+    const interval = Math.max(0.45, 1.5 - elapsed / 60);
+    if (spawnTimer >= interval) {
+      spawnTimer = 0;
+      spawnItem();
+    }
+
+    // move items and check what happens to each one
+    for (let i = items.length - 1; i >= 0; i--) {
+      const it = items[i];
+      it.y += it.speed * speedFactor() * dt;
+
+      if (hitsCatcher(it)) {
+        items.splice(i, 1);
+        handleCatch(it);
+        if (!running) return;
+      } else if (it.y > H) {
+        items.splice(i, 1);
+        if (it.related) missedCount++;
+      }
+    }
+
+    if (flash.t > 0) flash.t -= dt;
+  }
+
+  // What happens when the artboard catches an item (decision in the flowchart)
+  function handleCatch(it) {
+    if (it.related) {
+      score += 10;
+      caughtCount++;
+      caught.add(it.entry.name);
+      showNote(it.entry.name + " " + it.entry.info + " +10", "good");
+      flash = { color: colors.good, t: 0.25 };
+    } else {
+      lives--;
+      wrongCount++;
+      score = Math.max(0, score - 5);
+      showNote(it.entry.name + " has nothing to do with Photoshop. -1 life", "bad");
+      flash = { color: colors.bad, t: 0.25 };
+      if (lives <= 0) {
+        updateHud();
+        endGame("You ran out of lives!");
+      }
+    }
+  }
+
+  // ===== 6. DRAWING =====
+  function draw() {
+    // transparent-style checkerboard background (like an empty Photoshop canvas)
+    const s = 20;
+    for (let y = 0; y < H; y += s) {
+      for (let x = 0; x < W; x += s) {
+        ctx.fillStyle = ((x / s + y / s) % 2 === 0) ? colors.chk1 : colors.chk2;
+        ctx.fillRect(x, y, s, s);
+      }
+    }
+
+    ctx.font = ITEM_FONT;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    items.forEach(function (it) {
+      roundedRect(it.x, it.y, it.w, it.h, 8);
+      ctx.fillStyle = colors.item;
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = colors.itemLine;
+      ctx.stroke();
+      ctx.fillStyle = colors.ink;
+      ctx.fillText(it.entry.name, it.x + it.w / 2, it.y + it.h / 2 + 1);
+    });
+
+    // the artboard (player)
+    const top = H - 50;
+    roundedRect(catcher.x - catcher.w / 2, top, catcher.w, catcher.h, 6);
+    ctx.fillStyle = flash.t > 0 ? flash.color : colors.accent;
+    ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 12px 'Trebuchet MS', 'Segoe UI', sans-serif";
+    ctx.fillText("Artboard", catcher.x, top + catcher.h / 2 + 1);
+  }
+
+  // ===== 7. CONTROLS =====
+  function clampCatcher() {
+    const half = catcher.w / 2;
+    catcher.x = Math.max(half, Math.min(W - half, catcher.x));
+  }
+
+  function moveToPointer(e) {
+    if (!running) return;
+    const rect = canvas.getBoundingClientRect();
+    catcher.x = (e.clientX - rect.left) * (W / rect.width);
+    clampCatcher();
+  }
+
+  canvas.addEventListener("pointermove", moveToPointer);
+  canvas.addEventListener("pointerdown", moveToPointer);
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") { keys.left = true; if (running) e.preventDefault(); }
+    if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") { keys.right = true; if (running) e.preventDefault(); }
+  });
+  document.addEventListener("keyup", function (e) {
+    if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") keys.left = false;
+    if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") keys.right = false;
+  });
+
+  // ===== 8. GAME OVER =====
+  function endGame(reason) {
+    running = false;
+    cancelAnimationFrame(rafId);
+
+    let rank, message;
+    if (score >= 300) {
+      rank = "Photoshop Pro";
+      message = "Incredible! You know your Photoshop tools very well.";
+    } else if (score >= 150) {
+      rank = "Skilled Designer";
+      message = "Great job! You can recognize most Photoshop features.";
+    } else if (score >= 60) {
+      rank = "Beginner";
+      message = "Nice start! Play again to learn more tools.";
+    } else {
+      rank = "Newbie";
+      message = "Keep practicing! Read the tool descriptions while you play.";
+    }
+
+    $("endReason").textContent = reason;
+    $("finalScore").textContent = score + " points";
+    $("finalRank").textContent = "Rank: " + rank;
+    $("finalMsg").textContent = message;
+    $("statCaught").textContent = caughtCount;
+    $("statWrong").textContent = wrongCount;
+    $("statMissed").textContent = missedCount;
+    $("statLevel").textContent = level;
+    $("statTime").textContent = Math.floor(elapsed) + " s";
+
+    const list = $("toolList");
+    list.innerHTML = "";
+    if (caught.size === 0) {
+      list.textContent = "No tools caught this time.";
+    } else {
+      caught.forEach(function (name) {
+        const tag = document.createElement("span");
+        tag.textContent = name;
+        list.appendChild(tag);
+      });
+    }
+    showScreen("end");
+  }
+
+  // ===== 9. CONNECT THE BUTTONS =====
+  $("startBtn").addEventListener("click", startGame);
+  $("againBtn").addEventListener("click", startGame);
+</script>
+</body>
+</html>
